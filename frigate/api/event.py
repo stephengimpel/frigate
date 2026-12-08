@@ -16,7 +16,7 @@ import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.params import Depends
 from fastapi.responses import JSONResponse
-from peewee import JOIN, DoesNotExist, fn, operator
+from peewee import JOIN, DoesNotExist, Expression, fn, operator
 from playhouse.shortcuts import model_to_dict
 
 from frigate.api.auth import (
@@ -85,6 +85,91 @@ def _build_attribute_filter_clause(attributes: str):
         return None
 
     return reduce(operator.or_, attribute_clauses)
+
+
+def _build_shared_filter_clauses(
+    sub_labels: str,
+    attributes: str,
+    zones: str,
+    recognized_license_plate: str,
+) -> list[Expression]:
+    clauses = []
+
+    if sub_labels != "all":
+        # use matching so joined sub labels are included
+        # for example a sub label 'bob' would get events
+        # with sub labels 'bob' and 'bob, john'
+        sub_label_clauses = []
+        filtered_sub_labels = sub_labels.split(",")
+
+        if "None" in filtered_sub_labels:
+            filtered_sub_labels.remove("None")
+            sub_label_clauses.append(Event.sub_label.is_null())
+
+        for label in filtered_sub_labels:
+            # SQLite LOWER() only folds ASCII, so lower both sides in SQL to
+            # keep non-ASCII names matching exactly
+            stored = fn.LOWER(Event.sub_label.cast("text"))
+            sub_label_clauses.append(stored == fn.LOWER(label))
+
+            # include this label when part of a list
+            sub_label_clauses.append(stored % fn.LOWER(f"*{label},*"))
+            sub_label_clauses.append(stored % fn.LOWER(f"*, {label}*"))
+
+        sub_label_clause = reduce(operator.or_, sub_label_clauses)
+        clauses.append(sub_label_clause)
+
+    if attributes != "all":
+        # Custom classification results are stored as data[model_name] = result_value
+        attribute_clause = _build_attribute_filter_clause(attributes)
+        if attribute_clause is not None:
+            clauses.append(attribute_clause)
+
+    if recognized_license_plate != "all":
+        filtered_recognized_license_plates = recognized_license_plate.split(",")
+
+        clauses_for_plates = []
+
+        if "None" in filtered_recognized_license_plates:
+            filtered_recognized_license_plates.remove("None")
+            clauses_for_plates.append(Event.data["recognized_license_plate"].is_null())
+
+        # regex vs exact matching
+        normal_plates = []
+        for plate in filtered_recognized_license_plates:
+            if plate.startswith("^") or any(ch in plate for ch in ".[]?+*"):
+                clauses_for_plates.append(
+                    Event.data["recognized_license_plate"].cast("text").regexp(plate)
+                )
+            else:
+                normal_plates.append(plate)
+
+        # if there are any plain string plates, match them with IN
+        if normal_plates:
+            clauses_for_plates.append(
+                Event.data["recognized_license_plate"].cast("text").in_(normal_plates)
+            )
+
+        recognized_license_plate_clause = reduce(operator.or_, clauses_for_plates)
+        clauses.append(recognized_license_plate_clause)
+
+    if zones != "all":
+        # use matching so events with multiple zones
+        # still match on a search where any zone matches
+        zone_clauses = []
+        filtered_zones = zones.split(",")
+
+        if "None" in filtered_zones:
+            filtered_zones.remove("None")
+            zone_clauses.append(Event.zones.length() == 0)
+
+        for zone in filtered_zones:
+            zone_clauses.append(Event.zones.cast("text") % f'*"{zone}"*')
+
+        zone_clause = reduce(operator.or_, zone_clauses)
+        clauses.append(zone_clause)
+
+    return clauses
 
 
 @router.get(
@@ -187,79 +272,11 @@ def events(
         label_list = labels.split(",")
         clauses.append(Event.label << label_list)
 
-    if sub_labels != "all":
-        # use matching so joined sub labels are included
-        # for example a sub label 'bob' would get events
-        # with sub labels 'bob' and 'bob, john'
-        sub_label_clauses = []
-        filtered_sub_labels = sub_labels.split(",")
-
-        if "None" in filtered_sub_labels:
-            filtered_sub_labels.remove("None")
-            sub_label_clauses.append(Event.sub_label.is_null())
-
-        for label in filtered_sub_labels:
-            # SQLite LOWER() only folds ASCII, so lower both sides in SQL to
-            # keep non-ASCII names matching exactly
-            stored = fn.LOWER(Event.sub_label.cast("text"))
-            sub_label_clauses.append(stored == fn.LOWER(label))
-
-            # include this label when part of a list
-            sub_label_clauses.append(stored % fn.LOWER(f"*{label},*"))
-            sub_label_clauses.append(stored % fn.LOWER(f"*, {label}*"))
-
-        sub_label_clause = reduce(operator.or_, sub_label_clauses)
-        clauses.append(sub_label_clause)
-
-    if attributes != "all":
-        # Custom classification results are stored as data[model_name] = result_value
-        attribute_clause = _build_attribute_filter_clause(attributes)
-        if attribute_clause is not None:
-            clauses.append(attribute_clause)
-
-    if recognized_license_plate != "all":
-        filtered_recognized_license_plates = recognized_license_plate.split(",")
-
-        clauses_for_plates = []
-
-        if "None" in filtered_recognized_license_plates:
-            filtered_recognized_license_plates.remove("None")
-            clauses_for_plates.append(Event.data["recognized_license_plate"].is_null())
-
-        # regex vs exact matching
-        normal_plates = []
-        for plate in filtered_recognized_license_plates:
-            if plate.startswith("^") or any(ch in plate for ch in ".[]?+*"):
-                clauses_for_plates.append(
-                    Event.data["recognized_license_plate"].cast("text").regexp(plate)
-                )
-            else:
-                normal_plates.append(plate)
-
-        # if there are any plain string plates, match them with IN
-        if normal_plates:
-            clauses_for_plates.append(
-                Event.data["recognized_license_plate"].cast("text").in_(normal_plates)
-            )
-
-        recognized_license_plate_clause = reduce(operator.or_, clauses_for_plates)
-        clauses.append(recognized_license_plate_clause)
-
-    if zones != "all":
-        # use matching so events with multiple zones
-        # still match on a search where any zone matches
-        zone_clauses = []
-        filtered_zones = zones.split(",")
-
-        if "None" in filtered_zones:
-            filtered_zones.remove("None")
-            zone_clauses.append(Event.zones.length() == 0)
-
-        for zone in filtered_zones:
-            zone_clauses.append(Event.zones.cast("text") % f'*"{zone}"*')
-
-        zone_clause = reduce(operator.or_, zone_clauses)
-        clauses.append(zone_clause)
+    clauses.extend(
+        _build_shared_filter_clauses(
+            sub_labels, attributes, zones, recognized_license_plate
+        )
+    )
 
     if after:
         clauses.append(Event.start_time > after)
@@ -617,75 +634,11 @@ def events_search(
     if labels != "all":
         event_filters.append(Event.label << labels.split(","))
 
-    if sub_labels != "all":
-        # use matching so joined sub labels are included
-        # for example a sub label 'bob' would get events
-        # with sub labels 'bob' and 'bob, john'
-        sub_label_clauses = []
-        filtered_sub_labels = sub_labels.split(",")
-
-        if "None" in filtered_sub_labels:
-            filtered_sub_labels.remove("None")
-            sub_label_clauses.append(Event.sub_label.is_null())
-
-        for label in filtered_sub_labels:
-            # SQLite LOWER() only folds ASCII, so lower both sides in SQL to
-            # keep non-ASCII names matching exactly
-            stored = fn.LOWER(Event.sub_label.cast("text"))
-            sub_label_clauses.append(stored == fn.LOWER(label))
-
-            # include this label when part of a list
-            sub_label_clauses.append(stored % fn.LOWER(f"*{label},*"))
-            sub_label_clauses.append(stored % fn.LOWER(f"*, {label}*"))
-
-        event_filters.append(reduce(operator.or_, sub_label_clauses))
-
-    if attributes != "all":
-        # Custom classification results are stored as data[model_name] = result_value
-        attribute_clause = _build_attribute_filter_clause(attributes)
-        if attribute_clause is not None:
-            event_filters.append(attribute_clause)
-
-    if zones != "all":
-        zone_clauses = []
-        filtered_zones = zones.split(",")
-
-        if "None" in filtered_zones:
-            filtered_zones.remove("None")
-            zone_clauses.append(Event.zones.length() == 0)
-
-        for zone in filtered_zones:
-            zone_clauses.append(Event.zones.cast("text") % f'*"{zone}"*')
-
-        event_filters.append(reduce(operator.or_, zone_clauses))
-
-    if recognized_license_plate != "all":
-        filtered_recognized_license_plates = recognized_license_plate.split(",")
-
-        clauses_for_plates = []
-
-        if "None" in filtered_recognized_license_plates:
-            filtered_recognized_license_plates.remove("None")
-            clauses_for_plates.append(Event.data["recognized_license_plate"].is_null())
-
-        # regex vs exact matching
-        normal_plates = []
-        for plate in filtered_recognized_license_plates:
-            if plate.startswith("^") or any(ch in plate for ch in ".[]?+*"):
-                clauses_for_plates.append(
-                    Event.data["recognized_license_plate"].cast("text").regexp(plate)
-                )
-            else:
-                normal_plates.append(plate)
-
-        # if there are any plain string plates, match them with IN
-        if normal_plates:
-            clauses_for_plates.append(
-                Event.data["recognized_license_plate"].cast("text").in_(normal_plates)
-            )
-
-        recognized_license_plate_clause = reduce(operator.or_, clauses_for_plates)
-        event_filters.append(recognized_license_plate_clause)
+    event_filters.extend(
+        _build_shared_filter_clauses(
+            sub_labels, attributes, zones, recognized_license_plate
+        )
+    )
 
     if after:
         event_filters.append(Event.start_time > after)
