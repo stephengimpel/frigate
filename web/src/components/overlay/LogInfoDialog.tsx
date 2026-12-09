@@ -50,8 +50,8 @@ export default function LogInfoDialog({
         className={isDesktop ? "" : "max-h-[75dvh] overflow-hidden p-2 pb-4"}
       >
         <Header className="sr-only">
-          <Title>Log Details</Title>
-          <Description>Log details</Description>
+          <Title>{t("logs.details.title")}</Title>
+          <Description>{t("logs.details.desc")}</Description>
         </Header>
         {logLine && (
           <div className="flex size-full flex-col gap-5">
@@ -88,7 +88,9 @@ export default function LogInfoDialog({
             </div>
             {helpfulLinks.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <div className="text-sm text-primary/40">Helpful Links</div>
+                <div className="text-sm text-primary/40">
+                  {t("logs.details.helpfulLinks")}
+                </div>
                 {helpfulLinks.map((tip) => (
                   <Link to={tip.link} target="_blank" rel="noopener noreferrer">
                     <div className="text-sm text-selected hover:underline">

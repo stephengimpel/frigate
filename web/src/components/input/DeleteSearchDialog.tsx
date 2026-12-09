@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "../ui/button";
+import { useTranslation } from "react-i18next";
 
 type DeleteSearchDialogProps = {
   isOpen: boolean;
@@ -23,22 +24,26 @@ export function DeleteSearchDialog({
   onConfirm,
   searchName,
 }: DeleteSearchDialogProps) {
+  const { t } = useTranslation(["components/dialog"]);
+
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+          <AlertDialogTitle>{t("search.deleteSearch.title")}</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete the saved search "{searchName}".
+            {t("search.deleteSearch.desc", { searchName })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel onClick={onClose}>
+            {t("button.cancel", { ns: "common" })}
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
             className={buttonVariants({ variant: "destructive" })}
           >
-            Delete
+            {t("button.delete", { ns: "common" })}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
