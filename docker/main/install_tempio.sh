@@ -18,8 +18,12 @@ elif [[ "${TARGETARCH}" == "arm64" ]]; then
     arch="aarch64"
 fi
 
+apt-get -qq update
+apt-get -qq install -y --no-install-recommends curl
+rm -rf /var/lib/apt/lists/*
+
 mkdir -p /rootfs/usr/local/tempio/bin
 
-wget -q -O /rootfs/usr/local/tempio/bin/tempio "https://github.com/home-assistant/tempio/releases/download/${tempio_version}/tempio_${arch}"
+curl --proto '=https' --tlsv1.2 -fsSL -o /rootfs/usr/local/tempio/bin/tempio "https://github.com/home-assistant/tempio/releases/download/${tempio_version}/tempio_${arch}"
 echo "${tempio_checksums[${arch}]}  /rootfs/usr/local/tempio/bin/tempio" | sha256sum -c -
 chmod 755 /rootfs/usr/local/tempio/bin/tempio

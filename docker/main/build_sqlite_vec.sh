@@ -16,15 +16,17 @@ fi
 apt-get update
 apt-get -yqq build-dep sqlite3 gettext git
 
+apt-get -yqq install --no-install-recommends curl
+
 mkdir /tmp/sqlite_vec
 # Grab the sqlite_vec source code.
-wget -nv https://github.com/asg017/sqlite-vec/archive/refs/tags/v${SQLITE_VEC_VERSION}.tar.gz
+curl --proto '=https' --tlsv1.2 -fsSL -O https://github.com/asg017/sqlite-vec/archive/refs/tags/v${SQLITE_VEC_VERSION}.tar.gz
 tar -zxf v${SQLITE_VEC_VERSION}.tar.gz -C /tmp/sqlite_vec
 
 cd /tmp/sqlite_vec/sqlite-vec-${SQLITE_VEC_VERSION}
 
 mkdir -p vendor
-wget -O sqlite-amalgamation.zip https://www.sqlite.org/2024/sqlite-amalgamation-3450300.zip
+curl --proto '=https' --tlsv1.2 -fsSL -o sqlite-amalgamation.zip https://www.sqlite.org/2024/sqlite-amalgamation-3450300.zip
 unzip sqlite-amalgamation.zip
 mv sqlite-amalgamation-3450300/* vendor/
 rmdir sqlite-amalgamation-3450300

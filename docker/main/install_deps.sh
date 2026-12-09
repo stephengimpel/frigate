@@ -33,7 +33,7 @@ declare -A edgetpu_checksums=(
     ["amd64"]="63fd00989d29160fa9894e115156a9abe456e88751fc9be89d26e4696200441b"
     ["arm64"]="eab8aa4576b4dbf738135d8094f32270b24117f77147d25cbe0f49d0144d85f2"
 )
-wget -q -O /tmp/libedgetpu1-max.deb "https://github.com/feranick/libedgetpu/releases/download/16.0TF2.17.1-1/libedgetpu1-max_16.0tf2.17.1-1.bookworm_${TARGETARCH}.deb"
+curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/libedgetpu1-max.deb "https://github.com/feranick/libedgetpu/releases/download/16.0TF2.17.1-1/libedgetpu1-max_16.0tf2.17.1-1.bookworm_${TARGETARCH}.deb"
 echo "${edgetpu_checksums[${TARGETARCH}]}  /tmp/libedgetpu1-max.deb" | sha256sum -c -
 unset DEBIAN_FRONTEND
 yes | dpkg -i /tmp/libedgetpu1-max.deb && export DEBIAN_FRONTEND=noninteractive
@@ -68,7 +68,7 @@ declare -A ffmpeg_checksums=(
 install_ffmpeg() {
     local dir="$1" url="$2"
     mkdir -p "/usr/lib/ffmpeg/${dir}"
-    wget -qO ffmpeg.tar.xz "${url}"
+    curl --proto '=https' --tlsv1.2 -fsSL -o ffmpeg.tar.xz "${url}"
     echo "${ffmpeg_checksums[${dir}-${TARGETARCH}]}  ffmpeg.tar.xz" | sha256sum -c -
     tar -xf ffmpeg.tar.xz -C "/usr/lib/ffmpeg/${dir}" --strip-components 1 "${TARGETARCH}/bin/ffmpeg" "${TARGETARCH}/bin/ffprobe"
     rm -f ffmpeg.tar.xz
@@ -107,7 +107,7 @@ if [[ "${TARGETARCH}" == "amd64" ]]; then
     apt-get install -y dpkg
 
     # use intel apt repo for libmfx1 (legacy QSV, pre-Gen12)
-    wget -qO - https://repositories.intel.com/gpu/intel-graphics.key | gpg --yes --dearmor --output /usr/share/keyrings/intel-graphics.gpg
+    curl --proto '=https' --tlsv1.2 -fsSL https://repositories.intel.com/gpu/intel-graphics.key | gpg --yes --dearmor --output /usr/share/keyrings/intel-graphics.gpg
     echo "deb [arch=amd64 signed-by=/usr/share/keyrings/intel-graphics.gpg] https://repositories.intel.com/gpu/ubuntu jammy client" | tee /etc/apt/sources.list.d/intel-gpu-jammy.list
     apt-get -qq update
 
@@ -135,7 +135,7 @@ if [[ "${TARGETARCH}" == "amd64" ]]; then
     # compute-runtime ships per release and the checksum.sha256 on npu-driver
     # v1.19.0; intel-graphics-compiler and level-zero publish none, so those
     # five are hash-what-you-get. Refresh after a version bump with
-    # `curl -sL <url> | sha256sum`, cross-checking upstream's sum where the
+    # `curl --proto '=https' -fsSL <url> | sha256sum`, cross-checking upstream's sum where the
     # release still has one. npu-driver stopped publishing them after v1.19.0.
     declare -A intel_checksums=(
         ["libigdgmm12_22.9.0_amd64.deb"]="9d712f71c18baee076de9961dda71e8089291e1bd0deb5d649ab5ba5de114f97"
@@ -156,7 +156,7 @@ if [[ "${TARGETARCH}" == "amd64" ]]; then
     fetch_intel_deb() {
         local url="$1" name
         name=$(basename "$url")
-        wget -q "$url"
+        curl --proto '=https' --tlsv1.2 -fsSL -O "$url"
         echo "${intel_checksums[${name}]}  ${name}" | sha256sum -c -
     }
 
@@ -206,7 +206,7 @@ apt-get autoremove --purge -y
 rm -rf /var/lib/apt/lists/*
 
 # Install yq, for frigate-prepare and go2rtc echo source
-curl -fsSL \
+curl --proto '=https' --tlsv1.2 -fsSL \
     "https://github.com/mikefarah/yq/releases/download/v4.48.2/yq_linux_$(dpkg --print-architecture)" \
     --output /usr/local/bin/yq
 chmod +x /usr/local/bin/yq
