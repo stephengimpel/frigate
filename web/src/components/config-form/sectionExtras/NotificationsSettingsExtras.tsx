@@ -381,8 +381,53 @@ export default function NotificationsSettingsExtras({
     { revalidateOnFocus: false },
   );
 
+  const notifyRegisterFailed = useCallback(() => {
+    toast.error(t("notification.toast.error.registerFailed"), {
+      position: "top-center",
+    });
+  }, [t]);
+
+  const removeRegistration = useCallback(
+    async (
+      workerRegistration: ServiceWorkerRegistration,
+      pushSubscription: PushSubscription | null,
+    ) => {
+      try {
+        await pushSubscription?.unsubscribe();
+      } catch {
+        notifyRegisterFailed();
+      }
+
+      try {
+        await workerRegistration.unregister();
+      } catch {
+        notifyRegisterFailed();
+      }
+
+      setRegistration(null);
+      removeMessage("notification_settings", "registration");
+    },
+    [notifyRegisterFailed, removeMessage],
+  );
+
+  const unregisterDevice = useCallback(
+    async (workerRegistration: ServiceWorkerRegistration) => {
+      let pushSubscription;
+      try {
+        pushSubscription =
+          await workerRegistration.pushManager.getSubscription();
+      } catch {
+        notifyRegisterFailed();
+        return;
+      }
+
+      await removeRegistration(workerRegistration, pushSubscription);
+    },
+    [notifyRegisterFailed, removeRegistration],
+  );
+
   const subscribeToNotifications = useCallback(
-    (workerRegistration: ServiceWorkerRegistration) => {
+    async (workerRegistration: ServiceWorkerRegistration) => {
       if (!workerRegistration) {
         return;
       }
@@ -394,42 +439,75 @@ export default function NotificationsSettingsExtras({
         "registration",
       );
 
-      workerRegistration.pushManager
-        .subscribe({
+      let pushSubscription;
+      try {
+        pushSubscription = await workerRegistration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: publicKey,
-        })
-        .then((pushSubscription) => {
-          axios
-            .post("notifications/register", {
-              sub: pushSubscription,
-            })
-            .then(() => {
-              toast.success(t("notification.toast.success.registered"), {
-                position: "top-center",
-              });
-            })
-            .catch(() => {
-              toast.error(t("notification.toast.error.registerFailed"), {
-                position: "top-center",
-              });
-              pushSubscription.unsubscribe();
-              workerRegistration.unregister();
-              setRegistration(null);
-              removeMessage("notification_settings", "registration");
-            });
-        })
-        .catch(() => {
-          toast.error(t("notification.toast.error.registerFailed"), {
-            position: "top-center",
-          });
-          workerRegistration.unregister();
-          setRegistration(null);
-          removeMessage("notification_settings", "registration");
         });
+      } catch {
+        notifyRegisterFailed();
+        await removeRegistration(workerRegistration, null);
+        return;
+      }
+
+      try {
+        await axios.post("notifications/register", {
+          sub: pushSubscription,
+        });
+      } catch {
+        notifyRegisterFailed();
+        await removeRegistration(workerRegistration, pushSubscription);
+        return;
+      }
+
+      toast.success(t("notification.toast.success.registered"), {
+        position: "top-center",
+      });
     },
-    [addMessage, removeMessage, publicKey, t],
+    [addMessage, notifyRegisterFailed, publicKey, removeRegistration, t],
   );
+
+  const registerDevice = useCallback(async () => {
+    let permission;
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      notifyRegisterFailed();
+      return;
+    }
+
+    if (permission !== "granted") {
+      return;
+    }
+
+    let workerRegistration;
+    try {
+      workerRegistration = await navigator.serviceWorker.register(
+        NOTIFICATION_SERVICE_WORKER,
+        { updateViaCache: "none" },
+      );
+    } catch {
+      notifyRegisterFailed();
+      return;
+    }
+
+    setRegistration(workerRegistration);
+
+    if (workerRegistration.active) {
+      await subscribeToNotifications(workerRegistration);
+    } else {
+      setTimeout(() => void subscribeToNotifications(workerRegistration), 1000);
+    }
+  }, [notifyRegisterFailed, subscribeToNotifications]);
+
+  const toggleDeviceRegistration = useCallback(() => {
+    if (registration == null) {
+      registerDevice();
+    } else {
+      unregisterDevice(registration);
+    }
+  }, [registration, registerDevice, unregisterDevice]);
 
   useEffect(() => {
     if (watchCameras.length > 0) {
@@ -646,45 +724,7 @@ export default function NotificationsSettingsExtras({
                   }
                   className="w-full md:w-auto"
                   disabled={!shouldFetchPubKey || publicKey == undefined}
-                  onClick={() => {
-                    if (registration == null) {
-                      Notification.requestPermission().then((permission) => {
-                        if (permission === "granted") {
-                          navigator.serviceWorker
-                            .register(NOTIFICATION_SERVICE_WORKER, {
-                              updateViaCache: "none",
-                            })
-                            .then((workerRegistration) => {
-                              setRegistration(workerRegistration);
-
-                              if (workerRegistration.active) {
-                                subscribeToNotifications(workerRegistration);
-                              } else {
-                                setTimeout(
-                                  () =>
-                                    subscribeToNotifications(
-                                      workerRegistration,
-                                    ),
-                                  1000,
-                                );
-                              }
-                            });
-                        }
-                      });
-                    } else {
-                      registration.pushManager
-                        .getSubscription()
-                        .then((pushSubscription) => {
-                          pushSubscription?.unsubscribe();
-                          registration.unregister();
-                          setRegistration(null);
-                          removeMessage(
-                            "notification_settings",
-                            "registration",
-                          );
-                        });
-                    }
-                  }}
+                  onClick={toggleDeviceRegistration}
                 >
                   {registration != null
                     ? t("notification.unregisterDevice")
