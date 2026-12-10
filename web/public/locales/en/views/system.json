@@ -156,6 +156,11 @@
       "tag": "Tag",
       "message": "Message"
     },
+    "details": {
+      "title": "Log Details",
+      "desc": "Log details",
+      "helpfulLinks": "Helpful Links"
+    },
     "tips": "Logs are streaming from the server",
     "toast": {
       "error": {

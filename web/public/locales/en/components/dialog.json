@@ -168,6 +168,10 @@
           "label": "Save this search"
         }
       }
+    },
+    "deleteSearch": {
+      "title": "Are you sure?",
+      "desc": "This will permanently delete the saved search \"{{searchName}}\"."
     }
   },
   "recording": {
