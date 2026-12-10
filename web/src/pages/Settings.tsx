@@ -833,7 +833,7 @@ export default function Settings() {
         for (const deleted of deletedStreamNames) {
           go2rtcUpdates.push(axios.delete(`go2rtc/streams/${deleted}`));
         }
-        await Promise.allSettled(go2rtcUpdates);
+        await Promise.all(go2rtcUpdates);
 
         keysToClear.push("go2rtc_streams");
         savedKeys.push("go2rtc_streams");
