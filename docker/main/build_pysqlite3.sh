@@ -11,6 +11,11 @@ if ! dpkg -l | grep -q libsqlite3-dev; then
   apt-get update && apt-get install -y libsqlite3-dev && rm -rf /var/lib/apt/lists/*
 fi
 
+# skip the apt round trip when the base image already ships curl
+if ! command -v curl > /dev/null; then
+  apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+fi
+
 # Fetch the pre-built sqlite amalgamation instead of building from source
 if [[ ! -d "sqlite" ]]; then
   mkdir sqlite
@@ -20,7 +25,7 @@ if [[ ! -d "sqlite" ]]; then
   # For SQLite 3.46.1, the amalgamation version is 3460100
   SQLITE_AMALGAMATION_VERSION="3460100"
 
-  wget https://www.sqlite.org/2024/sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}.zip -O sqlite-amalgamation.zip
+  curl --proto '=https' --tlsv1.2 -fsSL -o sqlite-amalgamation.zip https://www.sqlite.org/2024/sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}.zip
   unzip sqlite-amalgamation.zip
   mv sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}/* .
   rmdir sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}

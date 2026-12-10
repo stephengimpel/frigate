@@ -21,7 +21,7 @@ driver_commit="8455be625439e005d7b3a375cc79087f4b570404"
 firmware_version="v2.7.6"
 
 sudo apt-get update
-sudo apt-get install -y git build-essential "linux-headers-$(uname -r)" pciutils wget
+sudo apt-get install -y git build-essential "linux-headers-$(uname -r)" pciutils curl
 
 if ! lspci -d 1ff4: | grep -q .; then
     echo "No DEEPX device found on the PCIe bus (lspci -d 1ff4:)."
@@ -79,7 +79,7 @@ runtime_release="${runtime_version#v}"
 deb_arch=$(dpkg --print-architecture)
 deb_file="/tmp/libdxrt-bin_${runtime_release}_${deb_arch}.deb"
 
-wget -qO "${deb_file}" \
+curl --proto '=https' --tlsv1.2 -fsSL -o "${deb_file}" \
     "https://raw.githubusercontent.com/DEEPX-AI/dx_rt/${runtime_version}/release/${runtime_release}/libdxrt-bin_${runtime_release}_${deb_arch}.deb"
 
 expected_sha256="${runtime_sha256[${deb_arch}]:-}"

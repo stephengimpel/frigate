@@ -19,12 +19,19 @@ elif [[ "${TARGETARCH}" == "arm64" ]]; then
     s6_arch="aarch64"
 fi
 
+# skip the apt round trip when the build stage already ships curl
+if ! command -v curl > /dev/null; then
+    apt-get -qq update
+    apt-get -qq install -y --no-install-recommends curl
+    rm -rf /var/lib/apt/lists/*
+fi
+
 mkdir -p /rootfs/
 
 download_and_extract() {
     local arch="$1"
     local tarball="/tmp/s6-overlay-${arch}.tar.xz"
-    wget -qO "${tarball}" \
+    curl --proto '=https' --tlsv1.2 -fsSL -o "${tarball}" \
         "https://github.com/just-containers/s6-overlay/releases/download/v${s6_version}/s6-overlay-${arch}.tar.xz"
     echo "${s6_checksums[${arch}]}  ${tarball}" | sha256sum -c -
     tar -C /rootfs/ -Jxpf "${tarball}"
