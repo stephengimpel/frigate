@@ -19,9 +19,12 @@ elif [[ "${TARGETARCH}" == "arm64" ]]; then
     s6_arch="aarch64"
 fi
 
-apt-get -qq update
-apt-get -qq install -y --no-install-recommends curl
-rm -rf /var/lib/apt/lists/*
+# skip the apt round trip when the build stage already ships curl
+if ! command -v curl > /dev/null; then
+    apt-get -qq update
+    apt-get -qq install -y --no-install-recommends curl
+    rm -rf /var/lib/apt/lists/*
+fi
 
 mkdir -p /rootfs/
 

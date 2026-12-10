@@ -10,9 +10,12 @@ declare -A go2rtc_checksums=(
     ["arm64"]="359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50"
 )
 
-apt-get -qq update
-apt-get -qq install -y --no-install-recommends curl
-rm -rf /var/lib/apt/lists/*
+# skip the apt round trip when the build stage already ships curl
+if ! command -v curl > /dev/null; then
+    apt-get -qq update
+    apt-get -qq install -y --no-install-recommends curl
+    rm -rf /var/lib/apt/lists/*
+fi
 
 dest_dir="/rootfs/usr/local/go2rtc/bin"
 mkdir -p "${dest_dir}"

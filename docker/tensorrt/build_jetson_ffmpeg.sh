@@ -11,7 +11,9 @@ apt-get -qq update
 apt-get -qq install -y --no-install-recommends build-essential ccache clang cmake pkg-config
 apt-get -qq install -y --no-install-recommends libx264-dev libx265-dev
 
-apt-get -qq install -y --no-install-recommends curl
+if ! command -v curl > /dev/null; then
+    apt-get -qq install -y --no-install-recommends curl
+fi
 
 pushd /tmp
 

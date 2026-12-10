@@ -11,7 +11,10 @@ if ! dpkg -l | grep -q libsqlite3-dev; then
   apt-get update && apt-get install -y libsqlite3-dev && rm -rf /var/lib/apt/lists/*
 fi
 
-apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+# skip the apt round trip when the base image already ships curl
+if ! command -v curl > /dev/null; then
+  apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+fi
 
 # Fetch the pre-built sqlite amalgamation instead of building from source
 if [[ ! -d "sqlite" ]]; then

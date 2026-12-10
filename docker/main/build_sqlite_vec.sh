@@ -16,7 +16,9 @@ fi
 apt-get update
 apt-get -yqq build-dep sqlite3 gettext git
 
-apt-get -yqq install --no-install-recommends curl
+if ! command -v curl > /dev/null; then
+    apt-get -yqq install --no-install-recommends curl
+fi
 
 mkdir /tmp/sqlite_vec
 # Grab the sqlite_vec source code.
